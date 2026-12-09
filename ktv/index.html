@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>车载 KTV</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root {
+    --bg: #000; --fg: #fff; --dim: #8a8a8e; --line: #232326; --card: #0e0e10;
+    --accent: #ff2d55; --accent2: #2dd4bf;
+  }
+  html, body {
+    height: 100%; overflow: hidden; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+    user-select: none;
+  }
+  .app { height: 100vh; display: grid; grid-template-rows: auto 1fr auto; gap: 2vh; padding: 2.6vh 3vw 2vh; }
+
+  /* 顶栏 */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 2vw; }
+  .title { font-size: 3.4vh; font-weight: 600; letter-spacing: 0.02em; }
+  .title em { color: var(--accent); font-style: normal; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 0.8vw; font-size: 2.1vh; color: var(--dim);
+    border: 1px solid var(--line); border-radius: 99px; padding: 0.8vh 1.6vh;
+  }
+  .pill b { width: 0.9vh; height: 0.9vh; border-radius: 50%; background: #6b6b70; display: inline-block; }
+  .pill.on { color: #fff; border-color: #2b4a3f; }
+  .pill.on b { background: #3ad07a; box-shadow: 0 0 1vh #3ad07a; }
+  .pill.rec { color: #fff; border-color: #4a2b32; }
+  .pill.rec b { background: var(--accent); animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: 0.25; } }
+
+  /* 主区域 */
+  .main { display: grid; grid-template-columns: 1.15fr 1fr; gap: 2vh 1.6vw; min-height: 0; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 2.2vh;
+    padding: 2.2vh 1.8vw; display: flex; flex-direction: column; gap: 1.6vh; min-height: 0; overflow: hidden;
+  }
+  .card h3 { font-size: 2.2vh; font-weight: 500; color: var(--dim); letter-spacing: 0.08em; }
+
+  /* 伴奏区 */
+  .file-drop {
+    border: 1.5px dashed #2c2c31; border-radius: 1.8vh; padding: 2.2vh 1.4vw;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8vh;
+    cursor: pointer; transition: border-color 0.15s, background 0.15s; text-align: center;
+  }
+  .file-drop:active { border-color: var(--accent); }
+  .file-drop .big { font-size: 3vh; font-weight: 500; }
+  .file-drop .small { font-size: 1.9vh; color: var(--dim); }
+  .track { display: flex; align-items: center; gap: 1.2vw; min-height: 0; }
+  .track .name { font-size: 2.4vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+  .playbtn {
+    width: 9vh; height: 9vh; min-width: 9vh; border-radius: 50%; border: none; cursor: pointer;
+    background: var(--accent); color: #fff; font-size: 3.6vh; display: flex; align-items: center; justify-content: center;
+    font-family: inherit;
+  }
+  .playbtn:disabled { background: #26262b; color: #56565c; }
+  .mini {
+    background: transparent; border: 1px solid #2e2e33; color: var(--dim); border-radius: 1.2vh;
+    padding: 1.1vh 1.8vh; font-size: 2.1vh; font-family: inherit; cursor: pointer; white-space: nowrap;
+  }
+  .mini:active { border-color: var(--accent); color: #fff; }
+
+  /* 滑块 */
+  .slider-row { display: flex; flex-direction: column; gap: 0.6vh; }
+  .slider-row .lab { display: flex; justify-content: space-between; font-size: 2vh; color: var(--dim); }
+  .slider-row .lab span:last-child { color: #fff; font-variant-numeric: tabular-nums; }
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 3.4vh; background: transparent; margin: 0;
+  }
+  input[type=range]::-webkit-slider-runnable-track { height: 1vh; background: #26262b; border-radius: 99px; }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 3.4vh; height: 3.4vh; border-radius: 50%; background: #fff;
+    margin-top: -1.2vh; box-shadow: 0 0 0 0.4vh rgba(255,45,85,0.25);
+  }
+  input[type=range]::-moz-range-track { height: 1vh; background: #26262b; border-radius: 99px; }
+  input[type=range]::-moz-range-thumb { width: 3.4vh; height: 3.4vh; border: none; border-radius: 50%; background: #fff; }
+
+  /* 电平表 */
+  .meters { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4vw; }
+  .meter { display: flex; flex-direction: column; gap: 0.6vh; }
+  .meter .cap { font-size: 1.8vh; color: var(--dim); display: flex; justify-content: space-between; }
+  .bar { height: 1.6vh; background: #1a1a1d; border-radius: 99px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #3ad07a, #ffd60a 72%, var(--accent)); transition: width 0.06s linear; }
+
+  /* 底部 */
+  .bottom { display: flex; align-items: center; gap: 1.6vw; flex-wrap: wrap; }
+  .primary {
+    background: var(--accent); border: none; color: #fff; font-family: inherit; font-size: 2.8vh; font-weight: 600;
+    border-radius: 1.6vh; padding: 1.7vh 3.4vh; cursor: pointer; letter-spacing: 0.04em;
+  }
+  .primary.stop { background: #26262b; color: #fff; }
+  .ghost {
+    background: transparent; border: 1px solid #2e2e33; color: #d0d0d5; font-family: inherit;
+    font-size: 2.2vh; border-radius: 1.6vh; padding: 1.6vh 2.4vh; cursor: pointer;
+  }
+  .ghost:active { border-color: var(--accent2); color: #fff; }
+  .note { font-size: 1.9vh; color: #55555a; line-height: 1.6; flex: 1; min-width: 20vw; }
+  .toast {
+    position: fixed; left: 50%; bottom: 12vh; transform: translateX(-50%) translateY(2vh);
+    background: #1c1c20; border: 1px solid #2e2e33; color: #fff; font-size: 2.2vh;
+    padding: 1.6vh 2.4vh; border-radius: 1.4vh; opacity: 0; pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s; max-width: 70vw; text-align: center; line-height: 1.5;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-aspect-ratio: 1/1) {
+    .app { grid-template-rows: auto auto auto auto; height: auto; overflow: auto; }
+    html, body { overflow: auto; }
+    .main { grid-template-columns: 1fr; }
+    .title { font-size: 5vw; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="top">
+    <div class="title">车载 <em>KTV</em></div>
+    <div style="display:flex;gap:1vw;align-items:center">
+      <span class="pill" id="micPill"><b></b><span id="micTxt">麦克风未开启</span></span>
+      <span class="pill" id="recPill"><b></b><span id="recTxt">未录音</span></span>
+      <button class="mini" id="fsBtn">全屏</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <!-- 伴奏 -->
+    <div class="card">
+      <h3>伴奏</h3>
+      <div class="file-drop" id="drop">
+        <div class="big">选择伴奏文件</div>
+        <div class="small">mp3 / m4a / wav，本地读取不上传</div>
+      </div>
+      <input type="file" id="fileInput" accept="audio/*" style="display:none">
+      <div class="track">
+        <button class="playbtn" id="playBtn" disabled>▶</button>
+        <div class="name" id="trackName">未选择</div>
+        <button class="mini" id="demoBtn">内置试音</button>
+      </div>
+      <div class="meters">
+        <div class="meter">
+          <div class="cap"><span>麦克风</span><span id="micDb">-∞</span></div>
+          <div class="bar"><i id="micBar"></i></div>
+        </div>
+        <div class="meter">
+          <div class="cap"><span>伴奏</span><span id="bgDb">-∞</span></div>
+          <div class="bar"><i id="bgBar"></i></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 混音 -->
+    <div class="card">
+      <h3>混音</h3>
+      <div class="slider-row">
+        <div class="lab"><span>麦克风音量</span><span id="vMic">80%</span></div>
+        <input type="range" id="micGain" min="0" max="100" value="80">
+      </div>
+      <div class="slider-row">
+        <div class="lab"><span>混响（空间感）</span><span id="vRev">35%</span></div>
+        <input type="range" id="revMix" min="0" max="100" value="35">
+      </div>
+      <div class="slider-row">
+        <div class="lab"><span>伴奏音量</span><span id="vBg">70%</span></div>
+        <input type="range" id="bgGain" min="0" max="100" value="70">
+      </div>
+      <div class="slider-row" style="margin-top:auto">
+        <div class="lab"><span>防啸叫安全模式</span><span id="vSafe">开</span></div>
+        <input type="range" id="safe" min="0" max="1" value="1" step="1">
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <button class="primary" id="startBtn">开始演唱</button>
+    <button class="ghost" id="recBtn" disabled>录音</button>
+    <div class="note" id="note">驻车时使用 · 需 HTTPS 访问 · 仅 AMD Ryzen 车机支持网页调用车内麦克风</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ==========================================================
+ * 车载 KTV —— 麦克风 → 高通 → 防啸叫 → 压缩 → 混响 → 混音输出
+ * ========================================================== */
+var $ = function (id) { return document.getElementById(id); };
+var toastTimer = null;
+function toast(msg, ms) {
+  var t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.classList.remove('show'); }, ms || 3200);
+}
+
+/* ---------- 状态 ---------- */
+var ac = null;           // AudioContext
+var micStream = null;    // 麦克风流
+var micNode = null, hpf = null, peaks = [], comp = null, micGain = null;
+var dryGain = null, wetGain = null, convolver = null, micAnalyser = null;
+var bus = null, master = null, limiter = null, outAnalyser = null, recDest = null;
+var backingGain = null, backingAnalyser = null, backingSrcNode = null, demoSource = null;
+var recorder = null, recChunks = [], recUrl = null;
+var running = false, demoMode = false, rafId = null;
+
+var elBacking = new Audio();
+elBacking.loop = true;
+elBacking.crossOrigin = 'anonymous';
+
+/* ---------- 混响脉冲响应（合成，无需外部文件） ---------- */
+function makeImpulse(seconds, decay) {
+  var rate = ac.sampleRate;
+  var len = Math.floor(rate * seconds);
+  var buf = ac.createBuffer(2, len, rate);
+  for (var ch = 0; ch < 2; ch++) {
+    var d = buf.getChannelData(ch);
+    for (var i = 0; i < len; i++) {
+      var t = i / len;
+      // 前 25ms 留空，模拟预延迟；之后指数衰减噪声
+      var env = i < rate * 0.025 ? 0 : Math.pow(1 - t, decay);
+      d[i] = (Math.random() * 2 - 1) * env;
+    }
+  }
+  return buf;
+}
+
+/* ---------- 内置试音伴奏（程序合成，无版权问题） ---------- */
+function makeDemoBuffer() {
+  var bpm = 120, beat = 60 / bpm, barLen = beat * 4, bars = 4;
+  var total = barLen * bars;
+  var rate = ac.sampleRate;
+  var len = Math.floor(rate * total);
+  var buf = ac.createBuffer(2, len, rate);
+  // Am - F - C - G
+  var chords = [
+    [220.00, 261.63, 329.63],
+    [174.61, 220.00, 261.63],
+    [261.63, 329.63, 392.00],
+    [196.00, 246.94, 293.66]
+  ];
+  for (var ch = 0; ch < 2; ch++) {
+    var out = buf.getChannelData(ch);
+    for (var b = 0; b < bars; b++) {
+      var start = Math.floor(rate * b * barLen);
+      var end = Math.min(len, Math.floor(rate * (b + 1) * barLen));
+      var freqs = chords[b];
+      for (var i = start; i < end; i++) {
+        var tLocal = (i - start) / rate;
+        var env = Math.min(1, tLocal / 0.06) * Math.exp(-tLocal * 0.55);
+        var s = 0;
+        for (var k = 0; k < freqs.length; k++) {
+          s += Math.sin(2 * Math.PI * freqs[k] * tLocal) * 0.09;
+          s += Math.sin(2 * Math.PI * freqs[k] * 1.005 * tLocal) * 0.045; // 轻微失谐，听起来厚一点
+        }
+        out[i] += s * env;
+      }
+    }
+    // 每拍一记底鼓
+    var beats = Math.floor(total / beat);
+    for (var n = 0; n < beats; n++) {
+      var s0 = Math.floor(rate * n * beat);
+      for (var j = 0; j < rate * 0.14 && s0 + j < len; j++) {
+        var tt = j / rate;
+        out[s0 + j] += Math.sin(2 * Math.PI * (58 - 18 * tt * 6) * tt) * 0.32 * Math.exp(-tt * 22);
+      }
+    }
+  }
+  return buf;
+}
+
+/* ---------- 建立音频链路 ---------- */
+function buildGraph() {
+  ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+
+  bus = ac.createGain();       bus.gain.value = 1;
+  master = ac.createGain();    master.gain.value = 0.95;
+
+  limiter = ac.createDynamicsCompressor();
+  limiter.threshold.value = -6; limiter.knee.value = 0; limiter.ratio.value = 20;
+  limiter.attack.value = 0.003; limiter.release.value = 0.15;
+
+  outAnalyser = ac.createAnalyser(); outAnalyser.fftSize = 1024;
+  recDest = ac.createMediaStreamDestination();
+
+  bus.connect(master);
+  master.connect(limiter);
+  limiter.connect(outAnalyser);
+  outAnalyser.connect(ac.destination);
+  outAnalyser.connect(recDest);
+
+  // 伴奏
+  backingGain = ac.createGain(); backingGain.gain.value = 0.7;
+  backingAnalyser = ac.createAnalyser(); backingAnalyser.fftSize = 1024;
+  backingSrcNode = ac.createMediaElementSource(elBacking);
+  backingSrcNode.connect(backingGain);
+  backingGain.connect(backingAnalyser);
+  backingGain.connect(bus);
+}
+
+/* ---------- 开麦 ---------- */
+async function openMic() {
+  var constraints = {
+    audio: {
+      echoCancellation: false,   // 关键：关掉回声消除，否则自己唱的声音会被当成回声抹掉
+      noiseSuppression: false,   // 关掉降噪，保住人声泛音
+      autoGainControl: false,
+      channelCount: 1
+    },
+    video: false
+  };
+  micStream = await navigator.mediaDevices.getUserMedia(constraints);
+  micNode = ac.createMediaStreamSource(micStream);
+
+  hpf = ac.createBiquadFilter();
+  hpf.type = 'highpass'; hpf.frequency.value = 95; hpf.Q.value = 0.7;
+
+  // 四个固定频点的陷波，安全模式下压掉最容易啸叫的频段
+  peaks = [630, 1250, 2500, 5000].map(function (f) {
+    var p = ac.createBiquadFilter();
+    p.type = 'peaking'; p.frequency.value = f; p.Q.value = 4; p.gain.value = 0;
+    return p;
+  });
+
+  comp = ac.createDynamicsCompressor();
+  comp.threshold.value = -22; comp.knee.value = 24; comp.ratio.value = 4;
+  comp.attack.value = 0.003; comp.release.value = 0.25;
+
+  micGain = ac.createGain(); micGain.gain.value = 0.8;
+
+  dryGain = ac.createGain(); dryGain.gain.value = 0.72;
+  wetGain = ac.createGain(); wetGain.gain.value = 0.35;
+  convolver = ac.createConvolver(); convolver.buffer = makeImpulse(2.0, 2.6);
+
+  micAnalyser = ac.createAnalyser(); micAnalyser.fftSize = 1024;
+
+  micNode.connect(hpf);
+  peaks.forEach(function (p, i) {
+    if (i === 0) hpf.connect(p); else peaks[i - 1].connect(p);
+  });
+  peaks[peaks.length - 1].connect(comp);
+  comp.connect(micGain);
+  micGain.connect(dryGain); dryGain.connect(bus);
+  micGain.connect(convolver); convolver.connect(wetGain); wetGain.connect(bus);
+  micGain.connect(micAnalyser);
+}
+
+/* ---------- 电平与闪避（你唱得响，伴奏自动让路） ---------- */
+function getRms(analyser) {
+  var arr = new Float32Array(analyser.fftSize);
+  analyser.getFloatTimeDomainData(arr);
+  var sum = 0;
+  for (var i = 0; i < arr.length; i++) sum += arr[i] * arr[i];
+  return Math.sqrt(sum / arr.length);
+}
+function dbStr(v) {
+  if (!isFinite(v) || v <= 0.0005) return '-∞';
+  return (20 * Math.log10(v)).toFixed(0) + 'dB';
+}
+
+var bgBase = 0.7;
+function loop() {
+  rafId = requestAnimationFrame(loop);
+  if (!ac) return;
+
+  var micRms = micAnalyser ? getRms(micAnalyser) : 0;
+  var bgRms = getRms(backingAnalyser);
+
+  $('micBar').style.width = Math.min(100, micRms * 320) + '%';
+  $('bgBar').style.width = Math.min(100, bgRms * 320) + '%';
+  $('micDb').textContent = dbStr(micRms);
+  $('bgDb').textContent = dbStr(bgRms);
+
+  // 自动闪避：人声超过阈值，伴奏压低到 55%
+  if (backingGain) {
+    var duck = micRms > 0.022 ? 0.55 : 1;
+    var target = bgBase * duck;
+    backingGain.gain.setTargetAtTime(target, ac.currentTime, 0.12);
+  }
+}
+
+/* ---------- 启动 / 停止 ---------- */
+async function start() {
+  try {
+    if (!ac) buildGraph();
+    if (ac.state === 'suspended') await ac.resume();
+    if (!micStream) await openMic();
+
+    running = true;
+    $('startBtn').textContent = '停止';
+    $('startBtn').classList.add('stop');
+    $('recBtn').disabled = false;
+    $('micPill').classList.add('on');
+    $('micTxt').textContent = '麦克风已开启';
+    $('note').textContent = '驻车时使用 · 请把麦克风增益控制在 80% 以下，出现尖锐长鸣立刻降低音量';
+    if (!rafId) loop();
+    toast('麦克风已接通，可以直接唱了');
+  } catch (err) {
+    console.error(err);
+    var msg = '麦克风启动失败';
+    if (location.protocol === 'file:') {
+      msg = '当前是本地文件打开，浏览器不允许调用麦克风。请用 https 地址或 localhost 访问。';
+    } else if (err && err.name === 'NotAllowedError') {
+      msg = '麦克风权限被拒绝，请在地址栏或设置里允许后重试。';
+    } else if (err && err.name === 'NotFoundError') {
+      msg = '没有找到可用的麦克风设备，这台车机可能不支持网页录音。';
+    } else if (err && err.name === 'NotReadableError') {
+      msg = '麦克风被其他应用占用，先关掉通话或录音软件。';
+    }
+    toast(msg, 6000);
+  }
+}
+
+function stopAll() {
+  if (recorder && recorder.state === 'recording') stopRec();
+  elBacking.pause();
+  if (demoSource) { try { demoSource.stop(); } catch (e) {} demoSource = null; }
+  if (micStream) { micStream.getTracks().forEach(function (t) { t.stop(); }); micStream = null; }
+  if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  running = false;
+  $('startBtn').textContent = '开始演唱';
+  $('startBtn').classList.remove('stop');
+  $('recBtn').disabled = true;
+  $('micPill').classList.remove('on');
+  $('micTxt').textContent = '麦克风未开启';
+  $('micBar').style.width = '0%';
+  $('micDb').textContent = '-∞';
+  toast('已停止，麦克风已释放');
+}
+
+async function restartMic() {
+  // 停止后重新开麦需要重建节点，简单起见整页重连
+  if (micStream) { micStream.getTracks().forEach(function (t) { t.stop(); }); }
+  micStream = null;
+  await openMic();
+}
+
+/* ---------- 伴奏文件 ---------- */
+$('drop').addEventListener('click', function () { $('fileInput').click(); });
+$('fileInput').addEventListener('change', function (e) {
+  var f = e.target.files && e.target.files[0];
+  if (!f) return;
+  loadBacking(URL.createObjectURL(f), f.name.replace(/\.[^.]+$/, ''));
+});
+['dragover', 'drop'].forEach(function (ev) {
+  document.addEventListener(ev, function (e) { e.preventDefault(); });
+});
+document.addEventListener('drop', function (e) {
+  var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f && /^audio\//.test(f.type)) loadBacking(URL.createObjectURL(f), f.name.replace(/\.[^.]+$/, ''));
+});
+
+function loadBacking(url, name) {
+  if (demoSource) { try { demoSource.stop(); } catch (e) {} demoSource = null; }
+  demoMode = false;
+  elBacking.src = url;
+  elBacking.load();
+  $('trackName').textContent = name || '已载入伴奏';
+  $('playBtn').disabled = false;
+  $('playBtn').textContent = '▶';
+}
+
+$('playBtn').addEventListener('click', function () {
+  if (!ac) { toast('先点“开始演唱”建立音频通道'); return; }
+  if (!demoMode) {
+    if (elBacking.paused) { elBacking.play(); $('playBtn').textContent = '❚❚'; }
+    else { elBacking.pause(); $('playBtn').textContent = '▶'; }
+  } else {
+    if (demoSource) {
+      try { demoSource.stop(); } catch (e) {}
+      demoSource = null; $('playBtn').textContent = '▶';
+    } else { playDemo(); }
+  }
+});
+
+$('demoBtn').addEventListener('click', function () {
+  if (!ac) { toast('先点“开始演唱”建立音频通道'); return; }
+  if (demoSource) { try { demoSource.stop(); } catch (e) {} demoSource = null; }
+  elBacking.pause();
+  demoMode = true;
+  $('trackName').textContent = '内置试音（Am-F-C-G，124BPM）';
+  $('playBtn').disabled = false;
+  playDemo();
+});
+
+function playDemo() {
+  var buf = makeDemoBuffer();
+  demoSource = ac.createBufferSource();
+  demoSource.buffer = buf;
+  demoSource.loop = true;
+  demoSource.connect(backingGain);
+  demoSource.start();
+  $('playBtn').textContent = '❚❚';
+}
+
+/* ---------- 参数绑定 ---------- */
+$('micGain').addEventListener('input', function (e) {
+  var v = e.target.value / 100;
+  $('vMic').textContent = e.target.value + '%';
+  if (micGain) micGain.gain.setTargetAtTime(v, ac.currentTime, 0.02);
+});
+$('revMix').addEventListener('input', function (e) {
+  var v = e.target.value / 100;
+  $('vRev').textContent = e.target.value + '%';
+  if (wetGain) {
+    wetGain.gain.setTargetAtTime(v * 0.9, ac.currentTime, 0.02);
+    dryGain.gain.setTargetAtTime(1 - v * 0.45, ac.currentTime, 0.02);
+  }
+});
+$('bgGain').addEventListener('input', function (e) {
+  bgBase = e.target.value / 100;
+  $('vBg').textContent = e.target.value + '%';
+  if (backingGain) backingGain.gain.setTargetAtTime(bgBase, ac.currentTime, 0.02);
+});
+$('safe').addEventListener('input', function (e) {
+  var on = e.target.value === '1';
+  $('vSafe').textContent = on ? '开' : '关';
+  peaks.forEach(function (p) {
+    if (ac) p.gain.setTargetAtTime(on ? -9 : 0, ac.currentTime, 0.05);
+  });
+  toast(on ? '安全模式：已压制易啸叫频段' : '安全模式已关闭，注意音量', 2200);
+});
+
+/* ---------- 录音 ---------- */
+$('recBtn').addEventListener('click', function () {
+  if (!recDest) return;
+  if (recorder && recorder.state === 'recording') { stopRec(); return; }
+  var mime = 'audio/webm;codecs=opus';
+  if (!window.MediaRecorder) { toast('这台浏览器不支持录音'); return; }
+  try { recorder = new MediaRecorder(recDest.stream, { mimeType: mime }); }
+  catch (e) { recorder = new MediaRecorder(recDest.stream); }
+
+  recChunks = [];
+  recorder.ondataavailable = function (e) { if (e.data && e.data.size) recChunks.push(e.data); };
+  recorder.onstop = function () {
+    var blob = new Blob(recChunks, { type: 'audio/webm' });
+    if (recUrl) URL.revokeObjectURL(recUrl);
+    recUrl = URL.createObjectURL(blob);
+    $('recPill').classList.remove('rec');
+    $('recTxt').textContent = '录音已生成';
+    $('recBtn').textContent = '录音';
+    var a = document.createElement('a');
+    a.href = recUrl;
+    a.download = 'KTV-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.webm';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    toast('录音已保存到下载目录');
+  };
+  recorder.start();
+  $('recPill').classList.add('rec');
+  $('recTxt').textContent = '录音中';
+  $('recBtn').textContent = '停止录音';
+});
+
+function stopRec() {
+  if (recorder && recorder.state === 'recording') recorder.stop();
+}
+
+/* ---------- 全屏 ---------- */
+$('fsBtn').addEventListener('click', function () {
+  var el = document.documentElement;
+  var isFs = document.fullscreenElement || document.webkitFullscreenElement;
+  if (!isFs) {
+    if (el.requestFullscreen) el.requestFullscreen();
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  } else {
+    if (document.exitFullscreen) document.exitFullscreen();
+    else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+  }
+});
+
+/* ---------- 启动按钮 ---------- */
+$('startBtn').addEventListener('click', function () {
+  if (!running) start();
+  else stopAll();
+});
+
+/* ---------- 环境自检提示 ---------- */
+(function envCheck() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $('note').textContent = '当前浏览器不支持麦克风采集，无法使用';
+    $('startBtn').disabled = true;
+  } else if (location.protocol === 'file:') {
+    $('note').textContent = '本地文件模式：麦克风会被浏览器拦截，请改用 https 地址或 localhost 测试';
+  }
+})();
+</script>
+</body>
+</html>
